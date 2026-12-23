@@ -1,6 +1,7 @@
 # DFIR Academy
 
-Streamlit platform built from the course lab manual, lecture notes and student workbook.
+Streamlit teaching and assessment platform built from the course lab manual, lecture notes, student workbook
+and the RSU 2026-2027 training deck.
 
 ## Run
 Needs Python 3.10 or later.
@@ -25,12 +26,34 @@ under *Users and audit*. The administrator creates instructor accounts under *Ad
 
 Drill scores count in reports and averages.
 
+| Tutorial | Role-aware guided tour (opens at first sign-in), glossary, per-page help, tooltips | | |
+| Training deck (admin only) | 52 slides: presenter, thumbnails, search, original .pptx download | | |
+
 ## Roles
 - **Student:** learn, attempt, track progress, download own results only if an admin allows it.
 - **Instructor:** also mark work, void an attempt for a retake, view the gradebook (export only if an admin allows it).
 - **Admin:** also approve registrations, set roles, disable accounts, reset passwords, read the audit log.
 
 Instructors and admins cannot mark their own work.
+
+## Training deck
+Only administrators see or open it; the check is repeated on every read. `protect` encrypts the slides.
+Slides 27 (FTK Imager AD1) and 46 (VirtualBox NAT) carry "check before teaching" notes; the deck itself is unchanged.
+To replace the deck (needs LibreOffice and poppler):
+
+    python ingest_deck.py NEW_DECK.pptx
+    python manage.py protect
+
+Review notes are keyed by slide number in `ingest_deck.py`; update `REVIEW` for a new deck.
+
+## Code layout
+    app.py              sign-in, navigation, access check for every page
+    views/registry.py   the single list of pages: roles, help text, tutorial steps
+    views/              one module per screen
+    dfir/               security, encryption, database, assessment, reports, deck, theme
+    ingest*.py          import course documents and the slide deck
+    manage.py           server administration
+    tests/              automated tests
 
 ## Database
 SQLite at `data/dfir.db` (override with `DFIR_DB`).
@@ -52,7 +75,7 @@ Back up with `python manage.py backup backups/dfir.db.enc`; restore with `python
     python manage.py protect           # after installing, before going live
     python manage.py recovery-key      # print it, store it offline; without the key the data is lost
     python manage.py bind-machine      # optional: key file stops working on any other computer
-Then delete the original download ZIP and the source .docx files from the server: they are readable.
+Then delete the original download ZIP and the source .docx and .pptx files from the server: they are readable.
 
 ### Restrict the files to administrators
 Linux (keeps the key with a locked service account):

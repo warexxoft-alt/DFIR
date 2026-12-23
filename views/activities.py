@@ -29,8 +29,10 @@ def activity(uid, item_type, item_id, minutes, brief=None):
                     st.caption(f"Attached. SHA-256: {assessment.attach(uid, a['id'], up.name, up.getvalue())}")
                 except assessment.AssessmentError as e:
                     st.error(str(e))
-        sure = st.checkbox("I have finished and want to submit", key=f"sure{a['id']}")
-        if st.button("Submit for marking", type="primary", disabled=not sure, key=f"sub{a['id']}"):
+        sure = st.checkbox("I have finished and want to submit", key=f"sure{a['id']}",
+                           help="A safety catch against accidental submission")
+        if st.button("Submit for marking", type="primary", disabled=not sure, key=f"sub{a['id']}",
+                     help="Final: answers cannot be changed afterwards"):
             assessment.submit(uid, a["id"])
             st.rerun()
         return
@@ -43,7 +45,7 @@ def activity(uid, item_type, item_id, minutes, brief=None):
         note = ("Answers lock and are submitted automatically when time runs out." if item_type in assessment.AUTO
                 else "Late submissions are accepted and flagged.")
         st.caption(f"The clock starts when you press Start and cannot be paused. {note}")
-        if st.button("Start", type="primary", key=f"start_{k}"):
+        if st.button("Start", type="primary", key=f"start_{k}", help=f"Starts a {minutes}-minute timer"):
             assessment.start(uid, item_type, item_id)
             st.rerun()
     history = _history(uid, item_type, item_id)
@@ -56,19 +58,17 @@ def activity(uid, item_type, item_id, minutes, brief=None):
 
 
 def quizzes(user):
-    theme.hero("Chapter quizzes", "Auto-marked, timed, shuffled. Best attempt counts.")
     bank = {q["id"]: q for q in content.load()["quizzes"]}
-    qid = st.selectbox("Quiz", list(bank), format_func=lambda i: bank[i]["title"])
+    qid = st.selectbox("Quiz", list(bank), format_func=lambda i: bank[i]["title"], help="One quiz per lecture chapter")
     activity(user["id"], "quiz", qid, round(1.5 * len(bank[qid]["questions"])))
 
 
 def exercises(user):
-    theme.hero("Real-life exercises", "Workbook scenarios with exhibits. Instructor-marked, with auto-marked checks.")
     items = content.load()["exercises"]
-    group = st.selectbox("Chapter", list(dict.fromkeys(e["chapter"] for e in items)))
+    group = st.selectbox("Chapter", list(dict.fromkeys(e["chapter"] for e in items)), help="Workbook chapter")
     pool = {e["id"]: e for e in items if e["chapter"] == group}
     eid = st.selectbox("Exercise", list(pool), format_func=lambda i: f"{i}  {pool[i]['title']}"
-                       + ("  ⚡" if i in checks.CHECKS else ""))
+                       + ("  ⚡" if i in checks.CHECKS else ""), help="⚡ has an extra auto-marked check")
     e = pool[eid]
     theme.pills(f"{e['points']} points", e["chapter"])
     if eid in checks.CHECKS:
@@ -87,15 +87,13 @@ def exercises(user):
 
 
 def labs(user):
-    theme.hero("Practical labs", "Fifty full case labs with exhibits, VM tasks and analysis questions.")
     pool = {x["id"]: x for x in content.load()["labs"]}
-    lid = st.selectbox("Lab", list(pool), format_func=lambda i: f"{i}  {pool[i]['title']}")
+    lid = st.selectbox("Lab", list(pool), format_func=lambda i: f"{i}  {pool[i]['title']}", help="Type to search")
     x = pool[lid]
     theme.pills(x["difficulty"], f"{x['points']} points")
     activity(user["id"], "lab", lid, x["minutes"], brief=x["body"])
 
 
 def skill_drills(user):
-    theme.hero("Skill drills", "Fresh random questions every time: timestamps, encodings, slack, hashes and more.")
-    topic = st.selectbox("Topic", ["Mixed", *drills.DRILLS])
+    topic = st.selectbox("Topic", ["Mixed", *drills.DRILLS], help="Mixed draws from all topics")
     activity(user["id"], "drill", topic, 10)

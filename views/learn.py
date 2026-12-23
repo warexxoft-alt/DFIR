@@ -5,7 +5,7 @@ from datetime import datetime, timedelta, timezone
 
 import streamlit as st
 
-from dfir import content, theme, ui
+from dfir import content, ui
 
 SIGNATURES = {"FFD8FF": "JPEG image", "89504E470D0A1A0A": "PNG image", "25504446": "PDF document",
               "504B0304": "ZIP container (also DOCX, XLSX, APK)", "4D5A": "Windows executable (PE)",
@@ -15,9 +15,8 @@ SIGNATURES = {"FFD8FF": "JPEG image", "89504E470D0A1A0A": "PNG image", "25504446
 
 
 def notes(user):
-    theme.hero("Lecture notes", "Nineteen chapters from foundations to memory forensics.")
     chapters = {c["id"]: c for c in content.load()["chapters"]}
-    cid = st.selectbox("Chapter", list(chapters), format_func=lambda i: f"{i}. {chapters[i]['title']}")
+    cid = st.selectbox("Chapter", list(chapters), format_func=lambda i: f"{i}. {chapters[i]['title']}", help="Type to search")
     sections = chapters[cid]["sections"]
     i = st.selectbox("Section", range(len(sections)), format_func=lambda i: sections[i]["title"])
     ui.markdown(sections[i]["body"])
@@ -33,7 +32,6 @@ def _epoch(value, kind):
 
 
 def toolbox(user):
-    theme.hero("Evidence toolbox", "Files are processed in memory and are not stored.")
     h, t, e, s = st.tabs(["Hash and verify", "Timestamps", "Encode / decode", "File signature"])
     with h:
         up = st.file_uploader("File (5 MB max)", key="hashfile")
@@ -44,12 +42,13 @@ def toolbox(user):
             for n, d in digests.items():
                 st.caption(n.upper())
                 st.code(d, language=None)
-            expected = st.text_input("Expected hash").strip().lower()
+            expected = st.text_input("Expected hash", help="Paste the hash recorded at acquisition").strip().lower()
             if expected:
                 (st.success if expected in digests.values() else st.error)(
                     "Match" if expected in digests.values() else "No match")
     with t:
-        kind = st.selectbox("Format", ["Unix seconds", "Unix milliseconds", "Windows FILETIME", "WebKit/Chrome", "Cocoa/Apple"])
+        kind = st.selectbox("Format", ["Unix seconds", "Unix milliseconds", "Windows FILETIME", "WebKit/Chrome", "Cocoa/Apple"],
+                            help="FILETIME and WebKit count from 1601, Unix from 1970, Cocoa from 2001")
         raw = st.text_input("Value").strip()
         if raw:
             try:

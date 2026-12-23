@@ -9,7 +9,6 @@ from dfir import assessment, content, db, package, policy, reports, security, th
 
 def marking(user):
     security.require(user["id"], "instructor", "admin")
-    theme.hero("Marking queue", "Score written exercises and labs, leave feedback, or allow a retake.")
     queue = db.rows("SELECT a.*,u.user_code,u.full_name FROM attempts a JOIN users u ON u.id=a.user_id "
                     "WHERE a.status='awaiting' AND a.user_id<>? ORDER BY a.submitted_at", (user["id"],))
     if not queue:
@@ -40,8 +39,8 @@ def marking(user):
         elif not name.endswith((".png", ".txt")):
             st.info("Ask an administrator to allow instructor downloads to open this file.")
     with st.form(f"mark{aid}"):
-        score = st.number_input("Score", 0.0, float(a["max_score"]), step=0.5)
-        feedback = st.text_area("Feedback", max_chars=4000)
+        score = st.number_input("Score", 0.0, float(a["max_score"]), step=0.5, help="Marks awarded out of the total")
+        feedback = st.text_area("Feedback", max_chars=4000, help="The learner sees this with the mark")
         if st.form_submit_button("Save mark", type="primary"):
             assessment.mark(user["id"], aid, score, feedback)
             st.rerun()
@@ -49,12 +48,11 @@ def marking(user):
 
 def gradebook(user):
     security.require(user["id"], "instructor", "admin")
-    theme.hero("Gradebook", "Cohort results, item analysis and exports.")
     df = reports.results()
     if df.empty:
         st.info("No attempts recorded yet.")
         return
-    who = st.multiselect("Filter learners", sorted(df["User ID"].unique()))
+    who = st.multiselect("Filter learners", sorted(df["User ID"].unique()), help="Leave empty for everyone")
     view = df[df["User ID"].isin(who)] if who else df
     best = reports.best_marked(view)
     if len(best):
@@ -90,7 +88,6 @@ def gradebook(user):
 
 def admin(user):
     security.require(user["id"], "admin")
-    theme.hero("Administration", "Approve registrations, assign roles, manage accounts and review the audit trail.")
     users = db.rows("SELECT id,user_code,username,full_name,email,role,status FROM users ORDER BY id")
     pending_tab, manage, create, protection, log = st.tabs(
         ["Pending approvals", "Accounts", "Add account", "Protection and exports", "Audit log"])
@@ -115,14 +112,15 @@ def admin(user):
             uid = st.selectbox("Account", list(others),
                                format_func=lambda i: f"{others[i]['user_code']} · {others[i]['username']}")
             u = others[uid]
-            role = st.selectbox("Role", security.ROLES, security.ROLES.index(u["role"]), key=f"role{uid}")
+            role = st.selectbox("Role", security.ROLES, security.ROLES.index(u["role"]), key=f"role{uid}",
+                                help="Admins have full access, including the training deck")
             status = st.selectbox("Status", ["pending", "active", "disabled"],
                                   ["pending", "active", "disabled"].index(u["status"]), key=f"status{uid}")
             a, b = st.columns(2)
             if a.button("Save changes", type="primary"):
                 security.set_account(user["id"], uid, role=role, status=status)
                 st.rerun()
-            if b.button("Reset password"):
+            if b.button("Reset password", help="Creates a one-time temporary password"):
                 st.warning("Give this temporary password to the user privately. It is shown once.")
                 st.code(security.reset_password(user["id"], uid), language=None)
             with st.expander("Erase this person's data (irreversible)"):
@@ -167,7 +165,7 @@ def _protection(user):
         what = st.selectbox("Export", ["Encrypted database backup", "Application package (sealed content, no key)",
                                        "Readable course content (JSON)"])
         pw = st.text_input("Re-enter your password", type="password")
-        go = st.form_submit_button("Prepare")
+        go = st.form_submit_button("Prepare", help="Checks your password, then offers the download")
     if not go:
         return
     stored = db.row("SELECT password_hash FROM users WHERE id=?", (user["id"],))["password_hash"]

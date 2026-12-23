@@ -151,7 +151,7 @@ def _page(module, name, uid):
 @pytest.mark.parametrize("module,name", [
     ("activities", "quizzes"), ("activities", "exercises"), ("activities", "labs"), ("activities", "skill_drills"),
     ("learn", "notes"), ("learn", "toolbox"), ("progress", "dashboard"), ("progress", "my_progress"),
-    ("staff", "marking"), ("staff", "gradebook"), ("staff", "admin")])
+    ("staff", "marking"), ("staff", "gradebook"), ("staff", "admin"), ("deck", "show"), ("tutorial", "show")])
 def test_every_page_renders_with_data(module, name):
     admin, ada = user("boss", "admin"), user("ada")
     for uid in (admin, ada):
@@ -225,12 +225,16 @@ def test_sealed_package_hides_content_and_needs_the_key(tmp_path, monkeypatch):
     before = content.load()
     figure = next((root / "data" / "media").rglob("*.png")).relative_to(root / "data").as_posix()
     original = content.figure(figure)
+    from dfir import deck
+    boss = user("boss", "admin")
+    slide = deck.slide_image(boss, 2)
     package.seal()
+    assert not (root / "data" / "deck").exists() and deck.slide_image(boss, 2) == slide
     assert not (root / "data" / "content.json").exists() and not (root / "data" / "media").exists()
     assert content.load() == before and content.figure(figure) == original
     assert content.figure("media/../../app.py") is None
     names = zipfile.ZipFile(io.BytesIO(package.application_zip())).namelist()
-    assert not [n for n in names if n.endswith(("content.json", ".key", ".db", ".png"))]
+    assert not [n for n in names if n.endswith(("content.json", "index.json", ".key", ".db", ".png", ".pptx"))]
     content.load.cache_clear()
 
 
@@ -249,3 +253,33 @@ def test_guard_applies_to_everyone_but_admins():
         at = app(user(name, role)).run()
         styles = " ".join(m.value for m in at.markdown)
         assert ("user-select:none" in styles) is guarded and ("data:image/svg" in styles) is guarded
+
+
+def test_deck_is_for_administrators_only():
+    from dfir import deck
+    admin, ada, tutor = user("boss", "admin"), user("ada"), user("tutor", "instructor")
+    data = deck.index(admin)
+    assert len(data["slides"]) == 52 and [m["first"] for m in data["modules"]] == [1, 35]
+    assert deck.slide_image(admin, 1).startswith(b"\x89PNG") and deck.original(admin)[:2] == b"PK"
+    assert deck.search(data, "volatility")
+    for who in (ada, tutor):
+        for call in (lambda: deck.index(who), lambda: deck.slide_image(who, 1), lambda: deck.original(who)):
+            with pytest.raises(PermissionError):
+                call()
+
+
+def test_navigation_matches_roles():
+    from views import registry
+    for role in S.ROLES:
+        keys = {p.key for p in registry.for_role(role)}
+        assert ("deck" in keys) is (role == "admin") and ("admin" in keys) is (role == "admin")
+        assert ("marking" in keys) is (role != "student")
+
+
+def test_tutorial_opens_once_and_steps_forward():
+    uid = user("ada")
+    at = app(uid).run()
+    assert not at.exception and db.row("SELECT 1 x FROM settings WHERE name=?", (f"tour:{uid}",))
+    at = _page("tutorial", "show", uid)
+    next(b for b in at.button if b.label == "Next ▶").click().run()
+    assert at.session_state["tour_step"] == 1

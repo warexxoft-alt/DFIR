@@ -26,6 +26,12 @@ def seal():
                 out.parent.mkdir(parents=True, exist_ok=True)
                 out.write_bytes(crypto.seal_bytes(f.read_bytes()))
         shutil.rmtree(media)
+    deck = data / "deck"
+    if deck.exists():
+        (data / "vault_deck").mkdir(exist_ok=True)
+        for f in deck.iterdir():
+            (data / "vault_deck" / f"{f.name}.enc").write_bytes(crypto.seal_bytes(f.read_bytes()))
+        shutil.rmtree(deck)
     plain.unlink(missing_ok=True)
     content.load.cache_clear()
     db.init()
@@ -75,7 +81,7 @@ def database_backup():
 def application_zip():
     """Code plus sealed content. No database, no key, no readable course material."""
     buf = io.BytesIO()
-    skip_dirs = {"__pycache__", ".pytest_cache", "media", ".venv", "backups", ".git"}
+    skip_dirs = {"__pycache__", ".pytest_cache", "media", "deck", ".venv", "backups", ".git"}
     with zipfile.ZipFile(buf, "w", zipfile.ZIP_DEFLATED) as z:
         for f in ROOT.rglob("*"):
             rel = f.relative_to(ROOT)

@@ -13,16 +13,21 @@ def _totals():
 
 
 def dashboard(user):
-    theme.hero(f"Welcome, {user['full_name']}", f"{user['user_code']} · {user['role'].title()}")
     df = reports.results(user["id"])
     best = reports.best_marked(df)
     a, b, c, d = st.columns(4)
-    a.metric("Attempts", len(df))
-    b.metric("Marks earned", f"{best['Score'].sum():g}")
-    c.metric("Average score", f"{best['Percent'].mean():.0f}%" if len(best) else "n/a")
-    d.metric("Awaiting marking", int((df["Status"] == "awaiting").sum()))
+    a.metric("Attempts", len(df), help="Every activity you have started")
+    b.metric("Marks earned", f"{best['Score'].sum():g}", help="Best marked attempt of each item")
+    c.metric("Average score", f"{best['Percent'].mean():.0f}%" if len(best) else "n/a", help="Mean of your best percentages")
+    d.metric("Awaiting marking", int((df["Status"] == "awaiting").sum()), help="Submitted work an instructor has not marked")
     for a in db.rows("SELECT title,item_type FROM attempts WHERE user_id=? AND status='open'", (user["id"],)):
         st.warning(f"In progress: {a['title']} ({NAMES[a['item_type']]}). The clock is running.")
+    links = st.session_state.get("links", {})
+    shortcuts = [("quizzes", "❓ Take a quiz"), ("exercises", "📝 Try an exercise"), ("labs", "🧪 Open a lab"),
+                 ("tutorial", "🎓 Take the tour")]
+    for col, (key, label) in zip(st.columns(4), shortcuts):
+        if key in links and col.button(label, key=f"go_{key}", width="stretch", help=f"Go to {key}"):
+            st.switch_page(links[key])
     st.subheader("Course completion")
     for kind, total in _totals().items():
         done = df[(df["Type"] == kind) & (df["Status"] != "open")]["Item"].nunique()
@@ -30,7 +35,6 @@ def dashboard(user):
 
 
 def my_progress(user):
-    theme.hero("Progress and results", "Track scores over time and download your assessment record.")
     df = reports.results(user["id"])
     if df.empty:
         st.info("No attempts yet. Start with a quiz or a skill drill.")

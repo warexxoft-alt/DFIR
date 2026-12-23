@@ -4,13 +4,19 @@ from dfir import security, theme
 
 
 def show():
-    left, mid, right = st.columns([1, 2, 1])
+    theme.hero("DFIR Academy", "Digital forensics and incident response: learn, practise, be assessed.")
+    left, mid = st.columns([2, 3], gap="large")
+    with left:
+        theme.feature("📚", "Learn", "Nineteen chapters of notes and an evidence toolbox.")
+        theme.feature("🧪", "Practise", "Quizzes, real-life exercises, case labs and skill drills.")
+        theme.feature("⏱️", "Be assessed", "Timed work, marks, feedback and progress reports.")
+        theme.feature("🛡️", "Protected", "Approved accounts, roles and encrypted personal data.")
     with mid:
-        theme.hero("DFIR Academy", "Digital forensics and incident response: learn, practise, be assessed.")
         sign_in, register = st.tabs(["Sign in", "Pre-register"])
         with sign_in, st.form("login"):
-            user = st.text_input("Username", max_chars=32)
-            pw = st.text_input("Password", type="password", max_chars=128)
+            user = st.text_input("Username", max_chars=32, help="The name you registered with")
+            pw = st.text_input("Password", type="password", max_chars=128,
+                               help="Five wrong tries lock the account for 15 minutes")
             if st.form_submit_button("Sign in", type="primary", width="stretch"):
                 try:
                     uid, ver = security.login(user, pw)
@@ -21,9 +27,9 @@ def show():
                     st.error(str(e))
         with register, st.form("register"):
             st.caption("An administrator approves each registration before first sign-in.")
-            name = st.text_input("Full name", max_chars=80)
-            email = st.text_input("E-mail", max_chars=120)
-            username = st.text_input("Choose a username", max_chars=32)
+            name = st.text_input("Full name", max_chars=80, help="As it should appear on your assessment record")
+            email = st.text_input("E-mail", max_chars=120, help="One account per address; stored encrypted")
+            username = st.text_input("Choose a username", max_chars=32, help="3 to 32 letters, digits, . _ -")
             p1 = st.text_input("Password (10+ characters, mixed case, digit, symbol)", type="password", max_chars=128)
             p2 = st.text_input("Repeat password", type="password", max_chars=128)
             st.caption("Data protection: your name, e-mail, answers, files and feedback are encrypted and used only "
@@ -44,7 +50,8 @@ def show():
 
 
 def password(user, forced=False):
-    theme.hero("Account", "You must set a new password to continue." if forced else f"{user['full_name']} · {user['user_code']}")
+    if forced:
+        theme.hero("Account", "You must set a new password to continue.", "🔑")
     with st.form("pw", clear_on_submit=True):
         old = st.text_input("Current (or temporary) password", type="password")
         new = st.text_input("New password", type="password")

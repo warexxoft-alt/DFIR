@@ -1,12 +1,11 @@
 """DFIR Academy: streamlit run app.py"""
 import os
 import time
-from functools import partial
 
 import streamlit as st
 
 from dfir import assessment, crypto, db, guard, security, theme
-from views import activities, auth, learn, progress, staff
+from views import auth, registry, tutorial
 
 st.set_page_config(page_title="DFIR Academy", page_icon="🔎", layout="wide")
 
@@ -20,8 +19,27 @@ def boot():
         security.register(name, "Platform Administrator", f"{name}@localhost.local", pw, role="admin", status="active")
 
 
-def page(fn, user, title, icon, url, default=False):
-    return st.Page(partial(fn, user), title=title, icon=icon, url_path=url, default=default)
+def build_page(spec, user):
+    def run():
+        security.require(user["id"], *spec.roles)  # access is checked here for every page
+        theme.header(spec)
+        spec.fn(user)
+
+    return st.Page(run, title=spec.title, icon=spec.icon, url_path=spec.key, default=spec.key == "home")
+
+
+def signed_in_user():
+    s = st.session_state
+    if "uid" not in s:
+        return None
+    if time.time() - s.get("seen", time.time()) > security.IDLE_SECONDS:
+        s.clear()
+        st.info("Signed out after 30 minutes of inactivity. Saved answers are kept.")
+        return None
+    user = security.current_user(s["uid"], s["ver"])
+    if not user:
+        s.clear()
+    return user
 
 
 def main():
@@ -32,15 +50,7 @@ def main():
         st.stop()
     theme.apply()
     s = st.session_state
-    user = None
-    if "uid" in s:
-        if time.time() - s.get("seen", time.time()) > security.IDLE_SECONDS:
-            s.clear()
-            st.info("Signed out after 30 minutes of inactivity. Saved answers are kept.")
-        else:
-            user = security.current_user(s["uid"], s["ver"])
-            if not user:
-                s.clear()
+    user = signed_in_user()
     guard.apply(user)
     if not user:
         st.navigation([st.Page(auth.show, title="Sign in")], position="hidden").run()
@@ -53,29 +63,19 @@ def main():
     if "flash" in s:
         st.warning(s.pop("flash"))
 
-    pages = {
-        "Home": [page(progress.dashboard, user, "Dashboard", "🏠", "home", True),
-                 page(progress.my_progress, user, "Progress and results", "📈", "progress")],
-        "Learn": [page(learn.notes, user, "Lecture notes", "📚", "notes"),
-                  page(learn.toolbox, user, "Evidence toolbox", "🧰", "toolbox")],
-        "Practise": [page(activities.quizzes, user, "Quizzes", "❓", "quizzes"),
-                     page(activities.exercises, user, "Exercises", "📝", "exercises"),
-                     page(activities.labs, user, "Labs", "🧪", "labs"),
-                     page(activities.skill_drills, user, "Skill drills", "⚡", "drills")],
-    }
-    if user["role"] in ("instructor", "admin"):
-        pages["Teach"] = [page(staff.marking, user, "Marking", "✅", "marking"),
-                          page(staff.gradebook, user, "Gradebook", "📊", "gradebook")]
-    if user["role"] == "admin":
-        pages["Admin"] = [page(staff.admin, user, "Users and audit", "🛡️", "admin")]
-    pages["Account"] = [page(auth.password, user, "Password", "🔑", "account")]
-    nav = st.navigation(pages)
+    sections, links = {}, {}
+    for spec in registry.for_role(user["role"]):
+        links[spec.key] = build_page(spec, user)
+        sections.setdefault(spec.section, []).append(links[spec.key])
+    s["links"] = links
+    nav = st.navigation(sections, expanded=True)
     with st.sidebar:
-        st.caption(f"Signed in as {user['username']} ({user['role']})")
-        if st.button("Sign out", width="stretch"):
+        theme.user_card(user)
+        if st.button("Sign out", width="stretch", help="End this session. Saved answers are kept."):
             security.audit(user["id"], "logout")
             s.clear()
             st.rerun()
+    tutorial.first_visit(user)
     nav.run()
 
 
